@@ -1,0 +1,51 @@
+{
+  "name": "synapse-runtime",
+  "version": "0.7.1",
+  "description": "Unified Synapse Runtime Core: Micro-Sandbox VM + Process Runner + Neural Event Bus + P2P Mesh + .sn Control Language",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "bin": {
+    "synapse-runner": "./dist/runner-cli.js",
+    "sn": "./dist/sn-cli.js"
+  },
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./bus": { "types": "./dist/src/bus/index.d.ts", "import": "./dist/bus/index.js" },
+    "./mesh": { "types": "./dist/src/mesh/index.d.ts", "import": "./dist/mesh/index.js" },
+    "./runner": { "types": "./dist/src/runner/index.d.ts", "import": "./dist/runner/index.js" },
+    "./sn": { "types": "./dist/src/sn/index.d.ts", "import": "./dist/sn/index.js" }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "bun build index.ts --outfile dist/index.js --target bun && tsc -p tsconfig.build.json",
+    "prepublishOnly": "bun run build",
+    "test": "bun test"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/minseokk77/synapse-kit.git",
+    "directory": "runtime"
+  },
+  "keywords": [
+    "sandbox",
+    "runtime",
+    "isolation",
+    "vm",
+    "synapse-kit",
+    "bun"
+  ],
+  "author": "Vesper",
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^22.8.7",
+    "typescript": "^5.6.3"
+  }
+}
