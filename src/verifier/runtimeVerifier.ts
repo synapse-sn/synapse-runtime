@@ -7,6 +7,8 @@ export interface GraphSymmetryCheckInput {
   readonly outgoingEdges: Map<string, Set<string>>;
   readonly incomingEdges: Map<string, Set<string>>;
   readonly existingNodeIds: Set<string>;
+  /** 그래프 변이마다 증가하는 세대 카운터 (명시된 경우에만 WeakMap 캐시 허용) */
+  readonly epoch?: number;
 }
 
 export interface GraphSymmetryResult {
@@ -17,13 +19,10 @@ export interface GraphSymmetryResult {
 }
 
 export class RuntimeVerifier {
-  private static lastOutgoingRef: Map<string, Set<string>> | null = null;
-  private static lastIncomingRef: Map<string, Set<string>> | null = null;
-  private static lastNodesRef: Set<string> | null = null;
-  private static lastOutSize = -1;
-  private static lastInSize = -1;
-  private static lastNodesSize = -1;
-  private static lastResult: GraphSymmetryResult | null = null;
+  private readonly epochCache = new WeakMap<
+    Map<string, Set<string>>,
+    { readonly epoch: number; readonly result: GraphSymmetryResult }
+  >();
 
   constructor() {}
 
@@ -38,17 +37,11 @@ export class RuntimeVerifier {
     const outgoing = graph.outgoingEdges;
     const incoming = graph.incomingEdges;
 
-    if (
-      existingNodes.size >= 1000 &&
-      RuntimeVerifier.lastResult !== null &&
-      outgoing === RuntimeVerifier.lastOutgoingRef &&
-      incoming === RuntimeVerifier.lastIncomingRef &&
-      existingNodes === RuntimeVerifier.lastNodesRef &&
-      outgoing.size === RuntimeVerifier.lastOutSize &&
-      incoming.size === RuntimeVerifier.lastInSize &&
-      existingNodes.size === RuntimeVerifier.lastNodesSize
-    ) {
-      return RuntimeVerifier.lastResult;
+    if (typeof graph.epoch === "number") {
+      const cached = this.epochCache.get(outgoing);
+      if (cached && cached.epoch === graph.epoch) {
+        return cached.result;
+      }
     }
 
     const brokenOutgoing: string[] = [];
@@ -122,14 +115,8 @@ export class RuntimeVerifier {
       orphanNodes: orphanSet.size > 0 ? Array.from(orphanSet) : [],
     };
 
-    if (existingNodes.size >= 1000) {
-      RuntimeVerifier.lastOutgoingRef = outgoing;
-      RuntimeVerifier.lastIncomingRef = incoming;
-      RuntimeVerifier.lastNodesRef = existingNodes;
-      RuntimeVerifier.lastOutSize = outgoing.size;
-      RuntimeVerifier.lastInSize = incoming.size;
-      RuntimeVerifier.lastNodesSize = existingNodes.size;
-      RuntimeVerifier.lastResult = result;
+    if (typeof graph.epoch === "number") {
+      this.epochCache.set(outgoing, { epoch: graph.epoch, result });
     }
 
     return result;

@@ -7,11 +7,14 @@ import { createServer, createConnection, type Server, type Socket } from "node:n
 import { chmodSync, existsSync, lstatSync, unlinkSync } from "node:fs";
 import { platform, tmpdir } from "node:os";
 import { join } from "node:path";
+import { StringDecoder } from "node:string_decoder";
 import { RingBufferBus } from "./ringBufferBus";
 import type { BusMessage } from "./types";
 import { BUS_DEFAULTS, type BusConfig } from "./config";
 
 const MAX_IPC_BUFFER_BYTES = 2 * 1024 * 1024;
+const RECONNECT_BASE_MS = 200;
+const RECONNECT_MAX_MS = 5_000;
 
 export class IpcBusBridge {
   private server: Server | null = null;
@@ -19,6 +22,8 @@ export class IpcBusBridge {
   private readonly clientSockets = new Set<Socket>();
   private readonly pipeOrSocketPath: string;
   private isClosed = false;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private reconnectAttempts = 0;
 
   constructor(
     private readonly localBus: RingBufferBus,
@@ -51,10 +56,11 @@ export class IpcBusBridge {
       try {
         this.server = createServer((socket) => {
           this.clientSockets.add(socket);
+          const decoder = new StringDecoder("utf8");
           let buffer = "";
 
           socket.on("data", (chunk) => {
-            buffer += chunk.toString("utf-8");
+            buffer += decoder.write(chunk);
             if (buffer.length > MAX_IPC_BUFFER_BYTES) {
               buffer = "";
               socket.destroy();
@@ -116,12 +122,14 @@ export class IpcBusBridge {
       try {
         const socket = createConnection(this.pipeOrSocketPath, () => {
           this.clientSocket = socket;
+          this.reconnectAttempts = 0;
           resolve();
         });
 
+        const decoder = new StringDecoder("utf8");
         let buffer = "";
         socket.on("data", (chunk) => {
-          buffer += chunk.toString("utf-8");
+          buffer += decoder.write(chunk);
           if (buffer.length > MAX_IPC_BUFFER_BYTES) {
             buffer = "";
             socket.destroy();
@@ -150,11 +158,30 @@ export class IpcBusBridge {
 
         socket.on("close", () => {
           this.clientSocket = null;
+          if (!this.isClosed) {
+            this.scheduleReconnect();
+          }
         });
       } catch (err: any) {
         reject(new Error(`[IpcBusBridge] 클라이언트 소켓 생성 오류: ${err?.message || err}`));
       }
     });
+  }
+
+  private scheduleReconnect(): void {
+    if (this.isClosed || this.reconnectTimer || this.clientSocket) return;
+    const delay = Math.min(RECONNECT_MAX_MS, RECONNECT_BASE_MS * Math.pow(2, this.reconnectAttempts));
+    this.reconnectAttempts = Math.min(this.reconnectAttempts + 1, 6);
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      if (this.isClosed || this.clientSocket) return;
+      this.connectClient().catch(() => {
+        if (!this.isClosed) {
+          this.scheduleReconnect();
+        }
+      });
+    }, delay);
+    this.reconnectTimer.unref?.();
   }
 
   /**
@@ -164,13 +191,17 @@ export class IpcBusBridge {
     if (this.isClosed) return;
     const serialized = JSON.stringify(message) + "\n";
 
-    if (this.clientSocket && !this.clientSocket.destroyed) {
+    if (
+      this.clientSocket &&
+      !this.clientSocket.destroyed &&
+      this.clientSocket.writableLength < MAX_IPC_BUFFER_BYTES
+    ) {
       this.clientSocket.write(serialized);
     }
 
     if (this.server && this.clientSockets.size > 0) {
       for (const socket of this.clientSockets) {
-        if (!socket.destroyed) {
+        if (!socket.destroyed && socket.writableLength < MAX_IPC_BUFFER_BYTES) {
           socket.write(serialized);
         }
       }
@@ -182,6 +213,10 @@ export class IpcBusBridge {
    */
   public close(): void {
     this.isClosed = true;
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
     if (this.clientSocket) {
       this.clientSocket.destroy();
       this.clientSocket = null;

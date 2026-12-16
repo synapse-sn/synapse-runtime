@@ -25,7 +25,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "bun build index.ts --outfile dist/index.js --target bun && tsc -p tsconfig.build.json",
+    "build": "bun build index.ts --outfile dist/index.js --target bun && bun build runner-cli.ts --outfile dist/runner-cli.js --target bun && bun build sn-cli.ts --outfile dist/sn-cli.js --target bun && bun build src/bus/index.ts --outfile dist/src/bus/index.js --target bun && bun build src/mesh/index.ts --outfile dist/src/mesh/index.js --target bun && bun build src/runner/index.ts --outfile dist/src/runner/index.js --target bun && bun build src/sn/index.ts --outfile dist/src/sn/index.js --target bun && bun build src/guard/index.ts --outfile dist/src/guard/index.js --target bun && bun build src/verifier/index.ts --outfile dist/src/verifier/index.js --target bun && tsc -p tsconfig.build.json",
     "prepublishOnly": "bun run build",
     "test": "bun test"
   },

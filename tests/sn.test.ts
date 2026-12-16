@@ -135,7 +135,11 @@ describe("🧠 Synapse Control Language (synapse-lang) 코어 검증", () => {
   });
 
   test("6. [Rust 네이티브 기계어 FFI 연동] sn_native DLL(C ABI)을 bun:ffi로 로드해 sn 불변식에서 직접 호출한다", async () => {
-    const dllPath = resolve(import.meta.dir, `../native/target/release/sn_native.${suffix}`);
+    const candidates = [
+      resolve(import.meta.dir, `../../target/release/sn_native.${suffix}`),
+      resolve(import.meta.dir, `../native/target/release/sn_native.${suffix}`),
+    ];
+    const dllPath = candidates.find((p) => existsSync(p)) ?? candidates[0];
     expect(existsSync(dllPath)).toBe(true);
 
     const lib = dlopen(dllPath, {

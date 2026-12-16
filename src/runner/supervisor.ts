@@ -121,7 +121,8 @@ export class ProcessSupervisor {
       state.startedAtMs = Date.now();
       state.status = "RUNNING";
 
-      // stderr 비동기 캡처 루프
+      // stdout/stderr 비동기 드레인 (stdout 미소비 시 64KB 파이프 데드락 방지)
+      this.drainStdout(proc);
       this.captureStderr(id, proc);
 
       // 일정 시간 이상 안정 실행 시 재시작 카운터 리셋
@@ -148,6 +149,26 @@ export class ProcessSupervisor {
   }
 
   /**
+   * 자식 프로세스 stdout 파이프 드레인 (OS 파이프 버퍼 포화 데드락 방지)
+   */
+  private async drainStdout(proc: Subprocess): Promise<void> {
+    if (!proc.stdout) return;
+    const reader = (proc.stdout as ReadableStream<Uint8Array>).getReader();
+    try {
+      while (true) {
+        const { done } = await reader.read();
+        if (done) break;
+      }
+    } catch {
+      // 프로세스 종료 시 스트림 중단 무시
+    } finally {
+      try {
+        reader.releaseLock();
+      } catch {}
+    }
+  }
+
+  /**
    * 프로세스 stderr 실시간 캡처
    */
   private async captureStderr(id: string, proc: Subprocess): Promise<void> {
@@ -160,7 +181,7 @@ export class ProcessSupervisor {
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
-        const text = decoder.decode(value);
+        const text = decoder.decode(value, { stream: true });
         const lines = text.split("\n");
         for (const line of lines) {
           if (line.trim().length > 0) {
@@ -169,7 +190,18 @@ export class ProcessSupervisor {
           }
         }
       }
-    } catch {}
+      const tail = decoder.decode();
+      if (tail.trim().length > 0) {
+        buffer.push(tail.trim());
+        if (buffer.length > 50) buffer.shift();
+      }
+    } catch {
+      // 프로세스 종료 시 스트림 중단 무시
+    } finally {
+      try {
+        reader.releaseLock();
+      } catch {}
+    }
   }
 
   /**
