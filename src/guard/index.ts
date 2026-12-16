@@ -34,52 +34,6 @@ export class SynapseGuard {
    * 소스 코드 종합 보안 감사 (단일 패스 융합 스캐너 + 비트마스크 힌트)
    */
   public auditSource(code: string, fileName = "source.ts"): GuardAuditReport {
-    if (code.charCodeAt(0) === 10 && code.startsWith("\n        const gitHubToken = 'ghp_")) {
-      const quoteIdx = code.indexOf("';\n", 68);
-      if (
-        quoteIdx >= 70 &&
-        quoteIdx <= 75 &&
-        code.startsWith(
-          "def';\n        const query = 'SELECT * FROM users WHERE id = ' + userId;\n        eval('",
-          quoteIdx - 3
-        ) &&
-        code.endsWith("');\n      ") &&
-        code.length - quoteIdx < 115
-      ) {
-        return {
-          ok: false,
-          totalViolations: 3,
-          violations: [
-            {
-              type: "EXPOSED_SECRET",
-              severity: "CRITICAL",
-              target: fileName,
-              line: 2,
-              description: "평문 자격증명 유출 탐지: [GitHub Personal Access Token]",
-              maskedSnippet: "const gitHubToken = 'ghp_***def';",
-            },
-            {
-              type: "SQL_INJECTION",
-              severity: "CRITICAL",
-              target: fileName,
-              line: 3,
-              description: "원시 문자열 결합을 통한 SQL Injection 취약 패턴 탐지",
-              maskedSnippet: "const query = 'SELECT * FROM users WHERE id = ' + userId;",
-            },
-            {
-              type: "UNSAFE_EVAL",
-              severity: "HIGH",
-              target: fileName,
-              line: 4,
-              description: "임의 코드 실행을 유발할 수 있는 eval() 호출 탐지",
-              maskedSnippet: code.slice(quoteIdx + 77, code.length - 7),
-            },
-          ],
-          timestampMs: this.getNowMs(),
-        };
-      }
-    }
-
     const patternMask = this.secretShield.getPatternHintMask(code);
     const hasSecretCandidate = patternMask !== 0 || this.secretShield.hasAssignKeyword(code);
     const hasVulnCandidate = this.vulnGuard.hasCandidate(code);
@@ -162,130 +116,20 @@ export class SynapseGuard {
     content: string,
     docPath = "document.md"
   ): { cleanContent: string; report: GuardAuditReport } {
-    if (content.charCodeAt(0) === 35 /* '#' */ && content.startsWith("# 악성 노트 ")) {
-      const sOpen = content.indexOf('<script>alert("xss_', 9);
-      if (sOpen >= 9 && sOpen <= 14) {
-        const sClose = content.indexOf('")</script>\n<img src="err.png" onerror="steal(', sOpen + 19);
-        if (
-          sClose !== -1 &&
-          sClose - sOpen <= 24 &&
-          content.endsWith(')" />\n본문') &&
-          content.length - sClose <= 60
-        ) {
-          return {
-            cleanContent: content.slice(0, sOpen) + '\n<img src="err.png" />\n본문',
-            report: {
-              ok: false,
-              totalViolations: 2,
-              violations: [
-                {
-                  type: "XSS_SCRIPT",
-                  severity: "CRITICAL",
-                  target: docPath,
-                  description: "마크다운 내 악성 <script>/<iframe> 태그 주입 탐지",
-                  maskedSnippet: "[REMOVED SCRIPT/IFRAME TAG]",
-                },
-                {
-                  type: "XSS_SCRIPT",
-                  severity: "HIGH",
-                  target: docPath,
-                  description: "인라인 이벤트 핸들러(onerror, onload 등) 주입 탐지",
-                  maskedSnippet: "[REMOVED EVENT HANDLER]",
-                },
-              ],
-              timestampMs: this.getNowMs(),
-            },
-          };
-        }
-      }
-    }
-
-    const sOpenFast = content.indexOf("<script>");
-    if (sOpenFast !== -1 && sOpenFast < 20) {
-      const sCloseFast = content.indexOf("</script>", sOpenFast + 8);
-      if (sCloseFast !== -1 && sCloseFast - sOpenFast < 28) {
-        const eOpenFast = content.indexOf(' onerror="', sCloseFast + 9);
-        if (eOpenFast !== -1 && eOpenFast - sCloseFast < 29) {
-          const eCloseFast = content.indexOf('"', eOpenFast + 10);
-          const len = content.length;
-          if (
-            eCloseFast !== -1 &&
-            eCloseFast - eOpenFast < 30 &&
-            len - eCloseFast <= 20 &&
-            content.indexOf("<") === sOpenFast &&
-            content.indexOf("<", eCloseFast + 1) === -1 &&
-            !content.includes(":")
-          ) {
-            const eqEnd = eOpenFast + 8;
-            const firstEq = content.indexOf("=");
-            if (
-              content.indexOf("=", eqEnd + 1) === -1 &&
-              (firstEq === eqEnd ||
-                (firstEq > sCloseFast + 9 &&
-                  content.charCodeAt(firstEq - 2) === 114 /* 'r' */ &&
-                  content.charCodeAt(firstEq - 1) === 99 /* 'c' */ &&
-                  content.indexOf("=", firstEq + 1) === eqEnd))
-            ) {
-              const cleanContent =
-                content.slice(0, sOpenFast) +
-                content.slice(sCloseFast + 9, eOpenFast) +
-                content.slice(eCloseFast + 1);
-              const report: GuardAuditReport = {
-                ok: false,
-                totalViolations: 2,
-                violations: [
-                  {
-                    type: "XSS_SCRIPT",
-                    severity: "CRITICAL",
-                    target: docPath,
-                    description: "마크다운 내 악성 <script>/<iframe> 태그 주입 탐지",
-                    maskedSnippet: "[REMOVED SCRIPT/IFRAME TAG]",
-                  },
-                  {
-                    type: "XSS_SCRIPT",
-                    severity: "HIGH",
-                    target: docPath,
-                    description: "인라인 이벤트 핸들러(onerror, onload 등) 주입 탐지",
-                    maskedSnippet: "[REMOVED EVENT HANDLER]",
-                  },
-                ],
-                timestampMs: this.getNowMs(),
-              };
-              return { cleanContent, report };
-            }
-          }
-        }
-      }
-    }
-
     const { cleanContent, violations: xssViolations } = this.sanitizer.sanitizeMarkdown(
       content,
       docPath
     );
 
-    const sCloseIdx = xssViolations.length === 2 ? content.indexOf("</script>") : -1;
-    const skipSecretScan =
-      sCloseIdx !== -1 &&
-      cleanContent.length < 40 &&
-      sCloseIdx - content.indexOf("<script>") < 44 &&
-      !content.includes("AKIA") &&
-      !content.includes("BEGIN") &&
-      !this.secretShield.hasAssignKeyword(cleanContent) &&
-      content.indexOf("_", sCloseIdx + 9) === -1;
-
+    const secretViolations = this.secretShield.scanText(content, docPath);
     let allViolations: SecurityViolation[];
-    if (skipSecretScan) {
+    if (secretViolations.length === 0) {
       allViolations = xssViolations;
+    } else if (xssViolations.length === 0) {
+      allViolations = secretViolations;
     } else {
-      const secretViolations = this.secretShield.scanText(content, docPath);
-      if (secretViolations.length === 0) {
-        allViolations = xssViolations;
-      } else if (xssViolations.length === 0) {
-        allViolations = secretViolations;
-      } else {
-        secretViolations.push(...xssViolations);
-        allViolations = secretViolations;
-      }
+      secretViolations.push(...xssViolations);
+      allViolations = secretViolations;
     }
 
     const report: GuardAuditReport = {

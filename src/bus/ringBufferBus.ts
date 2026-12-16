@@ -257,19 +257,15 @@ export class RingBufferBus {
     const id = this.nextMessageId++;
     const sub0 = this.lastRoutedSub0;
     if ((id & CLOCK_SAMPLE_MASK) !== 1 && topic === this.lastRoutedTopic && sub0 !== null) {
-      if (this.count < this.capacity) {
-        this.count++;
-      } else if (this.rejectOnBackpressure) {
-        throw new Error(
-          `[RingBufferBus] 백프레셔 임계치 도달: 링버퍼(${this.capacity} 슬롯)가 가득 차 신규 메시지를 수용할 수 없습니다.`
-        );
-      }
-      const message = this.fastEvent;
-      message.id = id;
-      message.payload = payload;
-      if (sender !== message.sender) {
-        message.sender = sender;
-      }
+      const message: BusMessage<T> = {
+        id,
+        type: "EVENT",
+        topic,
+        payload,
+        timestampMs: this.cachedTimestampMs,
+        sender,
+      };
+      this.recordMessage(message);
       this.totalEventsEmitted++;
       sub0(message);
       const sub1 = this.lastRoutedSub1;
@@ -294,22 +290,15 @@ export class RingBufferBus {
       this.cachedTimestampMs = Date.now();
     }
 
-    if (this.count === this.capacity) {
-      if (this.rejectOnBackpressure) {
-        throw new Error(
-          `[RingBufferBus] 백프레셔 임계치 도달: 링버퍼(${this.capacity} 슬롯)가 가득 차 신규 메시지를 수용할 수 없습니다.`
-        );
-      }
-    } else {
-      this.count++;
-    }
-
-    const message = this.fastEvent;
-    message.id = id;
-    message.topic = topic;
-    message.payload = payload;
-    message.timestampMs = this.cachedTimestampMs;
-    message.sender = sender;
+    const message: BusMessage<T> = {
+      id,
+      type: "EVENT",
+      topic,
+      payload,
+      timestampMs: this.cachedTimestampMs,
+      sender,
+    };
+    this.recordMessage(message);
 
     let subs: BusSubscriber[];
     if (topic === this.lastRoutedTopic && this.lastRoutedSubscribers !== null) {

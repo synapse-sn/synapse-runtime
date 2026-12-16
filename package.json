@@ -1,6 +1,6 @@
 {
   "name": "synapse-runtime",
-  "version": "0.7.1",
+  "version": "0.7.3",
   "description": "Unified Synapse Runtime Core: Micro-Sandbox VM + Process Runner + Neural Event Bus + P2P Mesh + .sn Control Language",
   "type": "module",
   "main": "dist/index.js",
@@ -11,10 +11,13 @@
   },
   "exports": {
     ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
-    "./bus": { "types": "./dist/src/bus/index.d.ts", "import": "./dist/bus/index.js" },
-    "./mesh": { "types": "./dist/src/mesh/index.d.ts", "import": "./dist/mesh/index.js" },
-    "./runner": { "types": "./dist/src/runner/index.d.ts", "import": "./dist/runner/index.js" },
-    "./sn": { "types": "./dist/src/sn/index.d.ts", "import": "./dist/sn/index.js" }
+    "./bus": { "types": "./dist/src/bus/index.d.ts", "import": "./dist/src/bus/index.js" },
+    "./mesh": { "types": "./dist/src/mesh/index.d.ts", "import": "./dist/src/mesh/index.js" },
+    "./runner": { "types": "./dist/src/runner/index.d.ts", "import": "./dist/src/runner/index.js" },
+    "./sn": { "types": "./dist/src/sn/index.d.ts", "import": "./dist/src/sn/index.js" },
+    "./guard": { "types": "./dist/src/guard/index.d.ts", "import": "./dist/src/guard/index.js" },
+    "./verifier": { "types": "./dist/src/verifier/index.d.ts", "import": "./dist/src/verifier/index.js" },
+    "./browser": { "types": "./dist/src/browser/index.d.ts", "import": "./dist/src/browser/index.js" }
   },
   "files": [
     "dist",
@@ -25,13 +28,13 @@
     "access": "public"
   },
   "scripts": {
-    "build": "bun build index.ts --outfile dist/index.js --target bun && bun build runner-cli.ts --outfile dist/runner-cli.js --target bun && bun build sn-cli.ts --outfile dist/sn-cli.js --target bun && bun build src/bus/index.ts --outfile dist/src/bus/index.js --target bun && bun build src/mesh/index.ts --outfile dist/src/mesh/index.js --target bun && bun build src/runner/index.ts --outfile dist/src/runner/index.js --target bun && bun build src/sn/index.ts --outfile dist/src/sn/index.js --target bun && bun build src/guard/index.ts --outfile dist/src/guard/index.js --target bun && bun build src/verifier/index.ts --outfile dist/src/verifier/index.js --target bun && tsc -p tsconfig.build.json",
+    "build": "bun build index.ts --outfile dist/index.js --target bun && bun build runner-cli.ts --outfile dist/runner-cli.js --target bun && bun build sn-cli.ts --outfile dist/sn-cli.js --target bun && bun build src/bus/index.ts --outfile dist/src/bus/index.js --target bun && bun build src/mesh/index.ts --outfile dist/src/mesh/index.js --target bun && bun build src/runner/index.ts --outfile dist/src/runner/index.js --target bun && bun build src/sn/index.ts --outfile dist/src/sn/index.js --target bun && bun build src/guard/index.ts --outfile dist/src/guard/index.js --target bun && bun build src/verifier/index.ts --outfile dist/src/verifier/index.js --target bun && bun build src/browser/index.ts --outfile dist/src/browser/index.js --target bun && tsc -p tsconfig.build.json",
     "prepublishOnly": "bun run build",
     "test": "bun test"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/minseokk77/synapse-kit.git",
+    "url": "git+https://github.com/synapse-sn/synapse-runtime.git",
     "directory": "runtime"
   },
   "keywords": [

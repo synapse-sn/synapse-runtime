@@ -10,6 +10,7 @@ import type { VaultFileMetadata, VaultSyncDelta, VaultSyncManifest } from "./typ
 
 export class DistributedVaultSynchronizer {
   public readonly vaultDir: string;
+  private readonly hashCache = new Map<string, { mtimeMs: number; size: number; hash: string }>();
 
   constructor(vaultDir: string) {
     this.vaultDir = resolve(vaultDir);
@@ -44,10 +45,17 @@ export class DistributedVaultSynchronizer {
         this.scanDir(fullPath, result);
       } else if (entry.isFile() && entry.name.endsWith(".md")) {
         try {
-          const content = readFileSync(fullPath);
           const stat = statSync(fullPath);
           const relPath = relative(this.vaultDir, fullPath).replace(/\\/g, "/");
-          const hash = createHash("sha256").update(content).digest("hex");
+          const cached = this.hashCache.get(relPath);
+          let hash: string;
+          if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) {
+            hash = cached.hash;
+          } else {
+            const content = readFileSync(fullPath);
+            hash = createHash("sha256").update(content).digest("hex");
+            this.hashCache.set(relPath, { mtimeMs: stat.mtimeMs, size: stat.size, hash });
+          }
 
           result[relPath] = {
             relativePath: relPath,
